@@ -57,14 +57,24 @@ public class PartidaService {
     }
 
     public PartidaRequest create(PartidaRequest request){
+        if(request.getJugador() == null || request.getJugador().getId()==null){
+            throw new RuntimeException("Jugador no encontrado");
+        }
+
+        Long jugadorId = request.getJugador().getId();
+        boolean partida = partidaRepository.existsByJugadorIdAndEstadoJugador(jugadorId,EstadoJugador.EN_PROGRESO);
+
+        if(partida){
+            throw new RuntimeException("El jugador ya tiene una partida activa, tiene que acabarla antes de iniciar una nueva");
+        }
         Partida obj1 = partidaMapperRequest.toEntity(request);
+
+        if(obj1.getEstadoJugador()==null){
+            obj1.setEstadoJugador(EstadoJugador.EN_PROGRESO);
+        }
+
         Partida objNuevo = partidaRepository.save(obj1);
         return partidaMapperRequest.toDto(objNuevo);
-    }
-
-    public Page<PartidaResponse> obtenerEstadoTipo(TipoJuego tipoJuego, EstadoJugador estadoJugador, Pageable pageable) {
-        return partidaRepository.findByTipoJuegoAndEstadoJugador(tipoJuego,estadoJugador,pageable)
-                .map(partidaMapperReponse::toDto);
     }
 
     public PartidaResponse findById(Long id){

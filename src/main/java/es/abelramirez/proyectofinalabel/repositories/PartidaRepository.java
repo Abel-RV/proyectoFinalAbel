@@ -10,5 +10,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 
 public interface PartidaRepository extends JpaRepository<Partida, Long> {
-    Page<Partida> findByTipoJuegoAndEstadoJugador(TipoJuego tipoJuego,EstadoJugador estadoJugador, Pageable pageable);
+    boolean existsByJugadorIdAndEstadoJugador(Long id,EstadoJugador estadoJugador);
 }
