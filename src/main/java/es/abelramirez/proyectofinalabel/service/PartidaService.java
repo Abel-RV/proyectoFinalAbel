@@ -58,9 +58,6 @@ public class PartidaService {
 
     public PartidaRequest create(PartidaRequest request){
         Partida obj1 = partidaMapperRequest.toEntity(request);
-        if(obj1.getPersonaje().getNumCorazones() < 1){
-            throw new RuntimeException("No se pueden tener 0 corazones");
-        }
         Partida objNuevo = partidaRepository.save(obj1);
         return partidaMapperRequest.toDto(objNuevo);
     }
