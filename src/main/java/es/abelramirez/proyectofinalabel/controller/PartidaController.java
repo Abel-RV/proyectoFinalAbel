@@ -71,8 +71,9 @@ public class PartidaController {
     }
 
     @GetMapping("/busqueda")
-    public ResponseEntity<Page<PartidaResponse>> get(@RequestParam TipoJuego tipoJuego, @RequestParam EstadoJugador estadoJugador, Pageable pageable) {
-        return ResponseEntity.ok(partidaService.obtenerEstadoTipo(tipoJuego, estadoJugador, pageable));
-        
+    public ResponseEntity<Page<PartidaResponse>> busqueda(TipoJuego tipoJuego,EstadoJugador estadoJugador,Pageable pageable) {
+        return ResponseEntity.ok(partidaService.encontrar(tipoJuego, estadoJugador, pageable));
     }
+
+
 }

@@ -77,6 +77,11 @@ public class PartidaService {
         return partidaMapperRequest.toDto(objNuevo);
     }
 
+    public Page<PartidaResponse> encontrar(TipoJuego tipoJuego, EstadoJugador estadoJugador, Pageable pageable){
+        Page<Partida> partida = partidaRepository.findByTipoJuegoAndEstadoJugador(tipoJuego, estadoJugador, pageable);
+        return partida.map(partidaMapperReponse::toDto);
+    }
+
     public PartidaResponse findById(Long id){
         return partidaRepository.findById(id).map(partidaMapperReponse::toDto).orElseThrow();
     }

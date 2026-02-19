@@ -248,7 +248,7 @@
 
             <div class="separator"></div>
 
-            <button class="btn btn-cancel" onclick="loadPartidas()">🔄 TODO</button>
+            <button class="btn btn-cancel" onclick="loadPartidasReset()">🔄 TODO</button>
         </div>
 
         <div class="table-container">
@@ -336,7 +336,8 @@
         } else if(name === 'partidas') {
             document.getElementById('sec-partidas').classList.add('active');
             document.getElementById('nav-partidas').classList.add('active');
-            loadPartidas(); loadSelectsPartida();
+            recargarPartidasInteligente(); // Carga inteligente (filtro o todo)
+            loadSelectsPartida();
         } else if(name === 'mapas') {
             document.getElementById('sec-mapas').classList.add('active');
             document.getElementById('nav-mapas').classList.add('active');
@@ -385,7 +386,30 @@
     }
 
     /* CRUD PARTIDAS */
-    async function loadPartidas() { const data = await fetchAPI('/partidas'); renderPartidas(getDataList(data)); }
+
+    // Función para "Resetear" la vista (botón TODO)
+    async function loadPartidasReset() {
+        document.getElementById('search-partida-tipo').value = "";
+        document.getElementById('search-partida-estado').value = "";
+        document.getElementById('search-partida-id').value = "";
+        const data = await fetchAPI('/partidas');
+        renderPartidas(getDataList(data));
+    }
+
+    // Función inteligente que decide si recargar TODO o mantener la BÚSQUEDA
+    async function recargarPartidasInteligente() {
+        const tipo = document.getElementById('search-partida-tipo').value;
+        const estado = document.getElementById('search-partida-estado').value;
+
+        // Si hay filtros activos, recargamos la búsqueda
+        if (tipo && estado) {
+            await buscarPartidasAvanzado();
+        } else {
+            // Si no hay filtros, cargamos todo (pero sin limpiar inputs por si acaso)
+            const data = await fetchAPI('/partidas');
+            renderPartidas(getDataList(data));
+        }
+    }
 
     async function buscarPartidasAvanzado() {
         const tipo = document.getElementById('search-partida-tipo').value;
@@ -404,6 +428,8 @@
         const tbody = document.getElementById('tabla-partidas'); tbody.innerHTML = '';
         list.forEach(p => {
             const color = p.estadoJugador === 'VICTORIA' ? '#4caf50' : (p.estadoJugador === 'MUERTO' ? '#f44336' : '#fff');
+
+            // ✅ AQUÍ ESTÁ EL CAMBIO IMPORTANTE: usamos recargarPartidasInteligente en lugar de loadPartidas
             tbody.innerHTML += `<tr>
                     <td>${p.id}</td>
                     <td>${p.jugador?p.jugador.nombre:'?'}</td>
@@ -411,17 +437,30 @@
                     <td>${p.tipoJuego}</td>
                     <td><span style="color:${color}">${p.estadoJugador}</span></td>
                     <td><button class="btn btn-items" onclick="abrirDetalles('partidas',${p.id})">🎒 ITEMS</button></td>
-                    <td><button class="btn btn-edit" onclick='llenarForm("partida",${JSON.stringify(p)})'>E</button><button class="btn btn-del" onclick="borrar('/partidas',${p.id},loadPartidas)">X</button></td>
+                    <td><button class="btn btn-edit" onclick='llenarForm("partida",${JSON.stringify(p)})'>E</button><button class="btn btn-del" onclick="borrar('/partidas',${p.id},recargarPartidasInteligente)">X</button></td>
                 </tr>`;
         });
     }
+
+    // [MODIFICADO] Guardado seguro + Mantiene filtros
     async function guardarPartida() {
         const id = document.getElementById('partida-id').value;
-        const body = { tipoJuego: document.getElementById('partida-tipo').value, estadoJugador: document.getElementById('partida-estado').value, jugador: { id: document.getElementById('partida-jugador').value }, personaje: { id: document.getElementById('partida-personaje').value } };
-        // El backend validará si el personaje tiene suficientes corazones
-        await fetchAPI(id?`/partidas/${id}`:'/partidas', id?'PUT':'POST', body);
-        showToast("Guardado"); loadPartidas(); limpiarForm('partida');
+        const body = {
+            tipoJuego: document.getElementById('partida-tipo').value,
+            estadoJugador: document.getElementById('partida-estado').value,
+            jugador: { id: document.getElementById('partida-jugador').value },
+            personaje: { id: document.getElementById('partida-personaje').value }
+        };
+
+        const res = await fetchAPI(id?`/partidas/${id}`:'/partidas', id?'PUT':'POST', body);
+
+        if (res) {
+            showToast("Guardado");
+            recargarPartidasInteligente(); // ✅ Mantiene la búsqueda si existía
+            limpiarForm('partida');
+        }
     }
+
     async function loadSelectsPartida() { fillSelect('/jugadores','partida-jugador','nombre'); fillSelect('/personajes','partida-personaje','nombre'); }
 
     /* CRUD MAPAS */
@@ -434,33 +473,31 @@
                 <td><button class="btn btn-edit" onclick='llenarForm("mapa",${JSON.stringify(m)})'>E</button><button class="btn btn-del" onclick="borrar('/mapas',${m.id},loadMapas)">X</button></td></tr>`;
         });
     }
+
     async function guardarMapa() {
         const id = document.getElementById('mapa-id').value;
         const body = { nombre: document.getElementById('mapa-nombre').value, tipoSala: document.getElementById('mapa-tipo').value };
-        await fetchAPI(id?`/mapas/${id}`:'/mapas', id?'PUT':'POST', body); showToast("Guardado"); loadMapas(); limpiarForm('mapa');
+        const res = await fetchAPI(id?`/mapas/${id}`:'/mapas', id?'PUT':'POST', body);
+
+        if (res) {
+            showToast("Guardado");
+            loadMapas();
+            limpiarForm('mapa');
+        }
     }
 
     /* CRUD GENÉRICO INTELIGENTE */
     async function setupGenericSection(entity) {
         const config = SCHEMAS[entity];
         document.getElementById('gen-title').innerText = "Gestión de " + entity.toUpperCase();
-
-        // GENERADOR DE FORMULARIO DINÁMICO
         let formHtml = `<input type="hidden" id="gen-id">`;
         config.fields.forEach(f => {
             let inputType = 'text';
-            let step = '0.01'; // Por defecto decimal (para stats)
-
-            // Detectar si es número
+            let step = '0.01';
             if(f.includes('num') || ['ataque', 'velocidad', 'rango', 'suerte', 'velocidadLagrimas', 'vida'].includes(f)) {
                 inputType = 'number';
             }
-
-            // CORRECCIÓN: Si es 'numCorazones' o 'vida', forzar enteros
-            if (f === 'numCorazones' || f === 'vida') {
-                step = '1';
-            }
-
+            if (f === 'numCorazones' || f === 'vida') { step = '1'; }
             if(f === 'tipoCorazon') {
                 formHtml += `<div class="input-group"><label>TIPO CORAZÓN</label>
                     <select id="gen-${f}">
@@ -503,14 +540,17 @@
             tbody.innerHTML += row;
         });
     }
+
     async function guardarGen(entity) {
         const id = document.getElementById('gen-id').value;
         const config = SCHEMAS[entity];
         const body = {};
         config.fields.forEach(f => body[f] = document.getElementById(`gen-${f}`).value);
         if(config.relation) body.categoria = { id: document.getElementById('gen-rel-select').value };
-        await fetchAPI(id?`/${entity}/${id}`:`/${entity}`, id?'PUT':'POST', body); showToast("Guardado"); recargarGenerico(); limpiarForm('gen');
+        const res = await fetchAPI(id?`/${entity}/${id}`:`/${entity}`, id?'PUT':'POST', body);
+        if (res) { showToast("Guardado"); recargarGenerico(); limpiarForm('gen'); }
     }
+
     function editGen(item, fields) {
         document.getElementById('gen-id').value = item.id;
         fields.forEach(f => {
@@ -524,33 +564,23 @@
     /* HELPERS */
     async function fetchAPI(url, method='GET', body=null) {
         const opts = { method, headers: { 'Content-Type': 'application/json' } }; if(body) opts.body = JSON.stringify(body);
-
         try {
             const res = await fetch(API+url, opts);
-
-            // Manejo de errores controlados desde el backend (ej: validación de personaje)
             if(!res.ok) {
                 const errorText = await res.text();
                 let errorMsg = res.status + " Error";
                 try {
-                    // Intentamos parsear el error si es JSON
                     const jsonErr = JSON.parse(errorText);
                     errorMsg = jsonErr.message || jsonErr.error || errorMsg;
-                } catch(e) {
-                    errorMsg = errorText || errorMsg;
-                }
+                } catch(e) { errorMsg = errorText || errorMsg; }
+                if (errorMsg.length > 100) errorMsg = "Error en el servidor (Revisar logs)";
                 showToast("❌ " + errorMsg, true);
                 return null;
             }
-
             if(res.status===204) return true;
             const text = await res.text();
             return text ? JSON.parse(text) : {};
-        } catch(e) {
-            console.error(e);
-            showToast("❌ Error de conexión", true);
-            return null;
-        }
+        } catch(e) { console.error(e); showToast("❌ Error de conexión", true); return null; }
     }
     function getDataList(data) { return data && data.content ? data.content : (data || []); }
     async function fillSelect(url, id, field) {
@@ -567,7 +597,12 @@
         document.querySelectorAll(`#sec-${prefix}s input, #gen-form input`).forEach(i => { if(i.type !== 'hidden') i.value = ''; });
         document.querySelectorAll(`#sec-${prefix}s select`).forEach(s => s.selectedIndex = 0);
     }
-    async function borrar(url, id, cb) { if(confirm("¿Eliminar?")) { await fetchAPI(`${url}/${id}`, 'DELETE'); showToast("Eliminado"); cb(); } }
+    async function borrar(url, id, cb) {
+        if(confirm("¿Eliminar?")) {
+            const res = await fetchAPI(`${url}/${id}`, 'DELETE');
+            if (res) { showToast("Eliminado"); cb(); }
+        }
+    }
     async function buscarPorID(endpoint, inputId, renderFn) { const id = document.getElementById(inputId).value; if(!id) return showToast("Escribe ID", true); const data = await fetchAPI(`${endpoint}/${id}`); data ? renderFn([data]) : showToast("No encontrado", true); }
     async function buscarGenerico() { const id = document.getElementById('search-gen-id').value; if(!id) return showToast("Escribe ID", true); const data = await fetchAPI(`/${currentEntity}/${id}`); data ? renderGenericTable([data]) : showToast("No encontrado", true); }
     function showToast(msg, err=false) { const t=document.getElementById('toast'); t.innerText=msg; t.className=err?'toast-error':''; t.style.display='block'; setTimeout(()=>t.style.display='none',3000); }
